@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write   # para publicar la versión en «Releases» (la app la descarga desde ahí)
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -24,31 +27,50 @@ jobs:
       - name: Permiso de ejecución para gradlew
         run: chmod +x gradlew
 
-      - name: Clave de firma fija de las betas (desde los secretos del repositorio)
+      - name: Clave de firma fija (desde los secretos del repositorio)
         env:
           BETA_KEYSTORE_B64: ${{ secrets.BETA_KEYSTORE_B64 }}
         run: |
-          if [ -n "$BETA_KEYSTORE_B64" ]; then
-            echo "$BETA_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/beta.jks"
-            echo "BETA_KEYSTORE_PATH=$RUNNER_TEMP/beta.jks" >> "$GITHUB_ENV"
-            echo "Firma fija activada"
-          else
-            echo "Sin secreto BETA_KEYSTORE_B64: se usa la firma de depuración"
+          if [ -z "$BETA_KEYSTORE_B64" ]; then
+            echo "::error::Falta el secreto BETA_KEYSTORE_B64: sin la clave fija la APK no podría instalarse encima de la versión del teléfono."
+            exit 1
           fi
+          echo "$BETA_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/beta.jks"
+          echo "BETA_KEYSTORE_PATH=$RUNNER_TEMP/beta.jks" >> "$GITHUB_ENV"
+          echo "Firma fija activada"
 
       - name: Pruebas unitarias
-        run: ./gradlew --no-daemon testDebugUnitTest
+        run: ./gradlew --no-daemon testReleaseUnitTest
 
-      - name: Compilar APK de pruebas (beta)
+      - name: Compilar APK definitiva
         env:
           BETA_KEYSTORE_PASSWORD: ${{ secrets.BETA_KEYSTORE_PASSWORD }}
-        run: ./gradlew --no-daemon assembleDebug
+        run: ./gradlew --no-daemon assembleRelease
 
-      - name: Publicar APK
+      - name: Nombre y huella de la APK
+        id: apk
+        run: |
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/TuPedalada-$VERSION.apk"
+          sha256sum "dist/TuPedalada-$VERSION.apk" | cut -d' ' -f1 > "dist/TuPedalada-$VERSION.apk.sha256"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Publicar APK (artefacto)
         uses: actions/upload-artifact@v4
         with:
-          name: tu-pedalada-beta-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: TuPedalada-${{ steps.apk.outputs.version }}
+          path: dist/*
+
+      - name: Publicar versión en Releases (para actualizar desde la app)
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.apk.outputs.version }}
+          name: Tu Pedalada ${{ steps.apk.outputs.version }}
+          body_path: docs/NOVEDADES.md
+          files: dist/*
+          make_latest: true
 
       - name: Publicar informe de pruebas
         if: always()
@@ -56,4 +78,3 @@ jobs:
         with:
           name: informe-pruebas
           path: app/build/reports/tests/
-
