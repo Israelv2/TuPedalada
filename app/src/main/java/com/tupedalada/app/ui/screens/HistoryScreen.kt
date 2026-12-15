@@ -2,6 +2,7 @@ package com.tupedalada.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,8 +70,22 @@ fun HistoryScreen(db: AppDatabase, initialSport: Sport? = null, onBack: () -> Un
     val firstYear = firstMs?.let { com.tupedalada.app.ui.dateOf(it).year } ?: LocalDate.now().year
     val years = (LocalDate.now().year downTo firstYear).toList()
 
+    // Selección múltiple (mantener pulsada una actividad) para corregir el equipo de varias a la vez.
+    var selection by remember { mutableStateOf<Set<Long>?>(null) }
+    var editing by remember { mutableStateOf(false) }
+    if (editing) {
+        val chosen = list.filter { selection?.contains(it.id) == true }
+        ActivityEditDialog(db, chosen, onDismiss = { editing = false }, onSaved = { selection = null })
+    }
     Column(Modifier.fillMaxSize().background(TP.Bg)) {
-        BackBar("Historial", onBack)
+        val sel = selection
+        if (sel == null) BackBar("Historial", onBack)
+        else BackBar("${sel.size} seleccionadas", onBack = { selection = null }) {
+            androidx.compose.material3.TextButton(onClick = { selection = if (sel.size == list.size) emptySet() else list.map { it.id }.toSet() }) {
+                Text(if (sel.size == list.size) "Ninguna" else "Todas")
+            }
+            androidx.compose.material3.TextButton(onClick = { editing = true }, enabled = sel.isNotEmpty()) { Text("Editar") }
+        }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Picker("Año $year", years.map { it.toString() to it }) { year = it }
             Picker(month?.let { Month.of(it).getDisplayName(TextStyle.FULL, ES).replaceFirstChar { c -> c.uppercase() } } ?: "Todo el año",
@@ -89,7 +104,15 @@ fun HistoryScreen(db: AppDatabase, initialSport: Sport? = null, onBack: () -> Un
         }
         if (list.isEmpty()) Box(Modifier.padding(16.dp)) { EmptyState("Sin actividades", "No hay actividades con estos filtros.") }
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-            items(list, key = { it.id }) { a -> ActivityRow(a) { onActivity(a.id) } }
+            if (selection == null && list.isNotEmpty()) item {
+                Text("Mantén pulsada una actividad para seleccionar varias y cambiarles el equipo.", color = TP.Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
+            }
+            items(list, key = { it.id }) { a ->
+                val sel = selection
+                ActivityRow(a, selected = sel?.contains(a.id), onLongClick = { selection = (sel ?: emptySet()) + a.id }) {
+                    if (sel == null) onActivity(a.id) else selection = if (a.id in sel) sel - a.id else sel + a.id
+                }
+            }
         }
     }
 }
@@ -105,9 +128,18 @@ private fun <T> Picker(label: String, options: List<Pair<String, T>>, onPick: (T
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun ActivityRow(a: ActivityEntity, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+fun ActivityRow(a: ActivityEntity, selected: Boolean? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .background(if (selected == true) TP.Surface2 else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(8.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (selected != null) {
+            androidx.compose.material3.Checkbox(checked = selected, onCheckedChange = { onClick() })
+        }
         Box(Modifier.width(8.dp).height(38.dp).background(TP.sport(a.sport), RoundedCornerShape(4.dp)))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

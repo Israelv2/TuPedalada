@@ -85,19 +85,29 @@ class GarminClient(context: Context) {
         }
     }
 
-    private fun get(path: String): String {
+    private fun get(path: String): String = String(getBytes(path, "application/json"), Charsets.UTF_8)
+
+    /**
+     * Archivo original de una actividad (ZIP con el .FIT dentro), con GPS y muestras:
+     * GET /download-service/files/activity/{id}.
+     */
+    fun downloadActivityFile(activityId: Long): ByteArray =
+        getBytes("/download-service/files/activity/$activityId", "application/zip, application/x-zip-compressed, application/octet-stream")
+
+    private fun getBytes(path: String, accept: String): ByteArray {
         repeat(2) { attempt ->
             val conn = (URL(BASE + path).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 20_000; readTimeout = 60_000
+                connectTimeout = 20_000; readTimeout = 90_000
                 setRequestProperty("Authorization", "Bearer ${accessToken()}")
-                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Accept", accept)
             }
             try {
                 val code = conn.responseCode
                 if (code == 401 && attempt == 0) { token = null; tokenExpiresAt = 0; return@repeat }
+                if (code == 404) throw GarminException("Garmin no tiene ese archivo.", code)
                 if (code == 429) throw GarminException("Garmin limita las consultas por ahora. Inténtalo más tarde.", code)
                 if (code !in 200..299) throw GarminException("Garmin respondió con error $code.", code)
-                return conn.inputStream.bufferedReader().readText()
+                return conn.inputStream.use { it.readBytes() }
             } finally { conn.disconnect() }
         }
         throw GarminException("No se pudo autenticar con Garmin.")

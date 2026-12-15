@@ -70,6 +70,8 @@ fun DashboardScreen(
     onActivity: (Long) -> Unit,
     onHistory: () -> Unit,
     onWeight: () -> Unit,
+    onHealth: () -> Unit = {},
+    onStats: () -> Unit = {},
 ) {
     val today = remember { LocalDate.now() }
     val monthStart = remember { today.withDayOfMonth(1) }
@@ -83,6 +85,8 @@ fun DashboardScreen(
     val last by remember { dao.recent(1) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val profile by remember { db.profileDao().observe() }.collectAsStateWithLifecycle(initialValue = null)
     val weight by remember { db.weightDao().latest() }.collectAsStateWithLifecycle(initialValue = null)
+    val weights by remember { db.weightDao().all() }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val healthDay by remember { db.healthDao().latest() }.collectAsStateWithLifecycle(initialValue = null)
 
     Column(Modifier.fillMaxSize().background(TP.Bg)) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -136,14 +140,34 @@ fun DashboardScreen(
             last.firstOrNull()?.let { a -> LastActivityCard(a) { onActivity(a.id) } }
             WeekCard(recent.filter { !dateOf(it.startEpochMs).isBefore(weekStart) }, weekStart)
             MonthCard(recent, monthStart, prevMonthStart)
-            TPCard(Modifier.clickable(onClick = onWeight)) {
-                Label("Evolución del peso")
-                Spacer(Modifier.height(6.dp))
-                if (weight == null) Text("Sin registros. Toca para anotar tu peso de hoy.", color = TP.Muted)
-                else Row(verticalAlignment = Alignment.Bottom) {
-                    BigNumber(km(weight!!.kg), "kg")
-                    Spacer(Modifier.width(10.dp))
-                    Text("último registro: " + LocalDate.ofEpochDay(weight!!.epochDay).format(DateTimeFormatter.ofPattern("dd/MM/yyyy")), color = TP.Muted, fontSize = 13.sp)
+            MonthDonutCard(recent.filter { !dateOf(it.startEpochMs).isBefore(monthStart) }, onStats)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TPCard(Modifier.weight(1f).clickable(onClick = onWeight)) {
+                    Label("Peso")
+                    Spacer(Modifier.height(4.dp))
+                    if (weight == null) Text("Toca para anotarlo", color = TP.Muted, fontSize = 13.sp)
+                    else {
+                        BigNumber(km(weight!!.kg), "kg", size = 24)
+                        val last = weights.takeLast(30)
+                        if (last.size >= 2) {
+                            val d = last.last().kg - last.first().kg
+                            Text("${if (d >= 0) "+" else "−"}${km(kotlin.math.abs(d))} kg en ${last.size} reg.", color = TP.Muted, fontSize = 11.sp)
+                            com.tupedalada.app.ui.components.Sparkline(last.map { it.kg }, TP.Bike, Modifier.padding(top = 6.dp))
+                        } else Text(LocalDate.ofEpochDay(weight!!.epochDay).format(DateTimeFormatter.ofPattern("dd/MM/yyyy")), color = TP.Muted, fontSize = 11.sp)
+                    }
+                }
+                TPCard(Modifier.weight(1f).clickable(onClick = onHealth)) {
+                    Label("Mi salud")
+                    Spacer(Modifier.height(4.dp))
+                    val h = healthDay
+                    if (h == null) Text("Conecta Health Connect para ver FC en reposo, pasos y sueño del reloj.", color = TP.Muted, fontSize = 12.sp)
+                    else {
+                        (h.restingHr ?: h.hrMin)?.let { BigNumber("$it", "ppm", color = androidx.compose.ui.graphics.Color(0xFFE57373), size = 24) }
+                        Text(if (h.restingHr != null) "FC en reposo" else "FC mínima", color = TP.Muted, fontSize = 11.sp)
+                        h.steps?.let { Text("${int(it)} pasos", fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
+                        h.sleepMin?.let { Text("${it / 60} h ${it % 60} min de sueño", fontSize = 13.sp) }
+                        Text(LocalDate.ofEpochDay(h.epochDay).format(DateTimeFormatter.ofPattern("dd/MM")), color = TP.Muted, fontSize = 11.sp)
+                    }
                 }
             }
             CalendarCard(recent.filter { !dateOf(it.startEpochMs).isBefore(monthStart) }, monthStart, today, onHistory)
@@ -155,7 +179,10 @@ fun DashboardScreen(
 @Composable
 private fun SportShortcut(name: String, icon: ImageVector, sport: Sport, modifier: Modifier, onSport: (Sport) -> Unit) {
     Column(
-        modifier.background(TP.Surface, RoundedCornerShape(14.dp)).clickable { onSport(sport) }.padding(vertical = 12.dp),
+        modifier.background(
+            androidx.compose.ui.graphics.Brush.verticalGradient(listOf(TP.sport(sport).copy(alpha = 0.28f), TP.Surface)),
+            RoundedCornerShape(14.dp),
+        ).clickable { onSport(sport) }.padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(icon, null, tint = TP.sport(sport), modifier = Modifier.size(28.dp))
@@ -251,5 +278,20 @@ private fun CalendarCard(items: List<ActivityEntity>, monthStart: LocalDate, tod
                 }
             }
         }
+    }
+}
+
+/** Reparto del mes por modalidad en un gráfico circular; toca para ver las estadísticas completas. */
+@Composable
+private fun MonthDonutCard(items: List<ActivityEntity>, onStats: () -> Unit) {
+    TPCard(Modifier.clickable(onClick = onStats)) {
+        Row { Label("Reparto del mes"); Spacer(Modifier.weight(1f)); Text("Ver estadísticas ›", color = TP.Bike, fontSize = 12.sp) }
+        Spacer(Modifier.height(10.dp))
+        val total = items.sumOf { it.distanceKm ?: 0.0 }
+        com.tupedalada.app.ui.components.DonutChart(
+            Sport.entries.map { s -> com.tupedalada.app.ui.components.Slice(TP.sportName(s), items.filter { it.sport == s }.sumOf { it.distanceKm ?: 0.0 }, TP.sport(s)) }
+                .filter { it.value > 0 },
+            km(total, 0), "km este mes", "Kilómetros del mes por modalidad", size = 120.dp,
+        )
     }
 }

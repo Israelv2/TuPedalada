@@ -49,15 +49,45 @@ private val CSV_MIMES = arrayOf("text/csv", "text/comma-separated-values", "text
 
 /** Pantalla 05: importación y sincronización. */
 @Composable
-fun ImportScreen(db: AppDatabase, garmin: com.tupedalada.app.garmin.GarminSync, onBack: () -> Unit, onExcelPicked: (Uri) -> Unit, onPending: () -> Unit) {
+fun ImportScreen(
+    db: AppDatabase,
+    garmin: com.tupedalada.app.garmin.GarminSync,
+    tracks: com.tupedalada.app.data.TrackRepository,
+    onBack: () -> Unit,
+    onExcelPicked: (Uri) -> Unit,
+    onPending: () -> Unit,
+    onActivity: (Long) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
     val history by db.importDao().syncHistory().collectAsStateWithLifecycle(initialValue = emptyList())
     val pickExcel = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(onExcelPicked) }
+    var trackBusy by remember { mutableStateOf(false) }
+    var trackMsg by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    val pickTrack = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            trackBusy = true; trackMsg = null
+            scope.launch {
+                when (val r = tracks.importUri(uri)) {
+                    is com.tupedalada.app.data.TrackRepository.Result.Created -> { trackMsg = "Actividad nueva con ${r.points} puntos GPS. Confírmala." to true; onPending() }
+                    is com.tupedalada.app.data.TrackRepository.Result.Attached -> { trackMsg = "Ya existía: se le ha añadido el recorrido (${r.points} puntos)." to true; onActivity(r.activityId) }
+                    is com.tupedalada.app.data.TrackRepository.Result.Failed -> trackMsg = r.message to false
+                }
+                trackBusy = false
+            }
+        }
+    }
     Column(Modifier.fillMaxSize().background(TP.Bg)) {
         BackBar("Importar y sincronizar", onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Label("Garmin Connect")
             GarminCard(db, garmin, onPending)
             Label("Archivos de actividades")
+            TPCard(Modifier.clickable(enabled = !trackBusy) { pickTrack.launch(arrayOf("*/*")) }, borderColor = TP.Bike.copy(alpha = 0.5f)) {
+                Text("Importar FIT, GPX o TCX (con recorrido GPS)", fontWeight = FontWeight.SemiBold)
+                Text("El archivo .fit del Edge 830 o del Enduro 1 (carpeta Garmin/Activity al conectarlos por cable), o un .gpx/.tcx. Si la actividad ya existe, se le añade el recorrido.", color = TP.Muted, fontSize = 13.sp)
+                if (trackBusy) Row(Modifier.padding(top = 6.dp)) { CircularProgressIndicator(Modifier.height(20.dp)); Text("  Leyendo el archivo…") }
+                trackMsg?.let { (t, ok) -> Text(t, color = if (ok) TP.Walk else TP.Error, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp)) }
+            }
             TPCard(Modifier.clickable { pickExcel.launch(CSV_MIMES) }, borderColor = TP.Walk.copy(alpha = 0.5f)) {
                 Text("Importar CSV (Garmin Connect y otros)", fontWeight = FontWeight.SemiBold)
                 Text("El archivo «Activities.csv» que exporta Garmin Connect, en español o inglés. Se omiten las actividades que ya estén en la app.", color = TP.Muted, fontSize = 13.sp)
@@ -71,10 +101,8 @@ fun ImportScreen(db: AppDatabase, garmin: com.tupedalada.app.garmin.GarminSync, 
                 Text("En el navegador: Garmin Connect › Actividades › Todas las actividades › «Exportar CSV» (arriba a la derecha). Para más actividades, baja hasta el final de la lista antes de exportar. Pasa el archivo al teléfono e impórtalo aquí.", color = TP.Muted, fontSize = 13.sp)
             }
             Label("Dispositivos y servicios")
-            IntegrationRow("Garmin Edge 830 y Enduro 1", "Llegan a través de Garmin Connect (arriba)", "Vía Garmin")
-            IntegrationRow("Recorrido GPS y archivos FIT", "Mapa de cada actividad — próxima beta", "Pendiente")
-            IntegrationRow("Health Connect", "Pasos, FC y peso — próxima beta", "Pendiente")
-            IntegrationRow("Archivos GPX / TCX", "Rutas y entrenamientos — próxima beta", "Pendiente")
+            IntegrationRow("Garmin Edge 830 y Enduro 1", "Llegan por Garmin Connect (con recorrido GPS) o por su archivo FIT", "Activo")
+            IntegrationRow("Health Connect", "No se usa: Garmin Connect ya aporta todos los datos, con más detalle", "No necesario")
             if (history.isNotEmpty()) {
                 Label("Historial de sincronización")
                 TPCard {
@@ -155,7 +183,7 @@ private fun IntegrationRow(title: String, sub: String, status: String) {
     TPCard {
         Row {
             Column(Modifier.weight(1f)) { Text(title, fontWeight = FontWeight.SemiBold); Text(sub, color = TP.Muted, fontSize = 13.sp) }
-            Text(status, color = if (status == "Pendiente") TP.Warn else TP.Walk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(status, color = when (status) { "Activo" -> TP.Walk; "Pendiente" -> TP.Warn; else -> TP.Muted }, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }

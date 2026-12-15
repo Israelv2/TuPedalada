@@ -247,3 +247,21 @@ data class AppVersionEntity(
     val installedAt: Long,
     val notes: String = "",
 )
+
+/**
+ * Resumen diario de salud leído de Health Connect (lo escribe Garmin Connect desde el reloj).
+ * Un registro por día; los valores ausentes quedan en null («sin dato»), nunca se estiman.
+ */
+@Entity(tableName = "daily_health")
+data class DailyHealthEntity(
+    @PrimaryKey val epochDay: Long,
+    val restingHr: Int? = null,
+    val hrMin: Int? = null,
+    val hrAvg: Int? = null,
+    val hrMax: Int? = null,
+    val steps: Long? = null,
+    val sleepMin: Int? = null,
+    val hydrationMl: Int? = null,
+    val weightKg: Double? = null,
+    val updatedAt: Long = System.currentTimeMillis(),
+)

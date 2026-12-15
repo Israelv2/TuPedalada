@@ -1,4 +1,37 @@
-# Estado de la Entrega B
+# Estado del desarrollo
+
+## Versión 2.0.0 · 15/12/2026
+
+Pedido del usuario: peso editable (ajuste rápido y teclado), evolución personal de salud con el
+Garmin Enduro, gráficos circulares de kilometraje con comparativas, edición del equipo de las
+actividades, Health Connect y mejoras gráficas. Ver `docs/NOVEDADES.md`.
+
+- Base de datos v3 (migración que conserva los datos): tabla `daily_health`, un resumen por día.
+- Health Connect (`androidx.health.connect:connect-client:1.1.0`), solo lectura: peso, FC, FC en
+  reposo, pasos, sueño, hidratación y, si el teléfono lo admite, historial de más de 30 días.
+  Según Garmin, Garmin Connect comparte con Health Connect peso, FC, sueño, pasos y entrenamientos;
+  la FC en reposo y la hidratación no están confirmadas. Si falta la FC en reposo, la app muestra la
+  FC mínima diaria marcada como calculada (C).
+- El peso de Health Connect solo entra en el registro de peso los días sin peso anotado a mano.
+- Health Connect sustituye a lo indicado en la 1.0 («no incluido»).
+
+
+## Versión 1.0.0 · 13/11/2026 (Entrega C, por petición expresa del usuario)
+
+Decisiones del usuario (13/11/2026): conservar la app instalada y sus datos (misma identidad
+`com.tupedalada.app.beta` y misma clave de firma), recorridos GPS desde Garmin (el teléfono no
+graba GPS) y trabajo manual con GitHub (el usuario sube los archivos y pega los errores).
+
+Implementado: todas las pantallas del catálogo. Ver `docs/NOVEDADES.md`.
+
+No incluido, con motivo:
+- **Health Connect**: Garmin Connect (API personal + FIT) ya aporta todo, con más detalle.
+- **Tipo de terreno**: requeriría consultar OpenStreetMap tramo a tramo; se indica «no disponible» en lugar de estimarlo.
+- **Unidades imperiales**: la app es métrica.
+- **Visualización 3D**: la arquitectura (MapLibre) la permite; no está activada.
+
+La primera instalación de la 1.0 se hace a mano (la beta 3 no tenía actualizador). A partir de la 1.0,
+las actualizaciones se hacen desde Menú › Actualizaciones.
 
 ## Beta 3 (0.4.0-beta3) · 05/11/2026
 

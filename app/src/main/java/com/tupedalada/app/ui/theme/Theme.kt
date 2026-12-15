@@ -4,6 +4,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -19,19 +22,28 @@ object TP {
     val Border = Color(0xFF262E34)
     val Text = Color(0xFFF2EEE6)
     val Muted = Color(0xFFA4ABB0)
-    val Bike = Color(0xFF4EA3F0)
-    val Run = Color(0xFFF2994A)
-    val Walk = Color(0xFF6CC59A)
     val Warn = Color(0xFFF5C26B)
     val Error = Color(0xFFFF8A80)
 
+    val DEFAULT_BIKE = Color(0xFF4EA3F0)
+    val DEFAULT_RUN = Color(0xFFF2994A)
+    val DEFAULT_WALK = Color(0xFF6CC59A)
+
+    // Colores por modalidad: configurables (pantalla 19). Son estado de Compose para que toda la
+    // app se repinte al cambiarlos.
+    var Bike by mutableStateOf(DEFAULT_BIKE)
+    var Run by mutableStateOf(DEFAULT_RUN)
+    var Walk by mutableStateOf(DEFAULT_WALK)
+
     fun sport(s: Sport) = when (s) { Sport.BIKE -> Bike; Sport.RUN -> Run; Sport.WALK -> Walk }
     fun sportName(s: Sport) = when (s) { Sport.BIKE -> "Biking"; Sport.RUN -> "Running"; Sport.WALK -> "Walking" }
+    fun setSport(s: Sport, c: Color) { when (s) { Sport.BIKE -> Bike = c; Sport.RUN -> Run = c; Sport.WALK -> Walk = c } }
 }
 
-// Barlow Condensed / Barlow se incorporarán como fuentes descargables en la beta 2;
-// mientras tanto se usa la sans-serif condensada del sistema para títulos y cifras.
-val Condensed = FontFamily.SansSerif
+/** Tipografía condensada del sistema (sans-serif-condensed) para títulos y cifras, como el rótulo del logo. */
+val Condensed: FontFamily = FontFamily(
+    androidx.compose.ui.text.font.Typeface(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.NORMAL))
+)
 
 private val typography = Typography(
     headlineLarge = TextStyle(fontFamily = Condensed, fontWeight = FontWeight.Bold, fontSize = 30.sp),

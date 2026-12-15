@@ -13,9 +13,17 @@ android {
         applicationId = "com.tupedalada.app"
         minSdk = 28
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0-beta3"
+        versionCode = 20
+        versionName = "2.0.0"
         vectorDrawables { useSupportLibrary = true }
+        // MapLibre trae librerías nativas: solo las de los teléfonos actuales (32 y 64 bits ARM).
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+    }
+
+    lint {
+        // Los avisos de lint no deben impedir generar la APK; se revisan en el informe.
+        checkReleaseBuilds = false
+        abortOnError = false
     }
 
     // Firma fija de las betas: el almacén de claves NO está en el repositorio; GitHub Actions lo
@@ -38,8 +46,12 @@ android {
             if (betaKeystore != null) signingConfig = signingConfigs.getByName("beta")
         }
         release {
+            // Decisión del usuario (13/11/2026): la versión definitiva conserva la identidad y la firma
+            // de la beta para instalarse encima sin perder datos y actualizarse desde la propia app.
+            applicationIdSuffix = ".beta"
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (betaKeystore != null) signingConfig = signingConfigs.getByName("beta")
         }
     }
     compileOptions {
@@ -75,6 +87,10 @@ dependencies {
     implementation(libs.androidx.fragment.ktx)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
+    // Mapas: MapLibre (código abierto) con teselas de OpenStreetMap vía OpenFreeMap, sin clave.
+    implementation("org.maplibre.gl:android-sdk:11.5.1")
+    // Salud diaria (peso, FC, pasos, sueño, hidratación) que Garmin Connect escribe en Health Connect.
+    implementation("androidx.health.connect:connect-client:1.1.0")
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
     // org.json real para las pruebas (en Android lo aporta el sistema).

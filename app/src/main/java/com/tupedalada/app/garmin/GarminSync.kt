@@ -21,7 +21,12 @@ import java.time.ZoneId
  * Sincronización con Garmin Connect al abrir la app (requisito 7 del prompt: la app se activa al
  * abrirla y comprueba si hay actividades pendientes; no hay servicio en segundo plano ni GPS).
  */
-class GarminSync(private val context: Context, private val db: AppDatabase, val client: GarminClient) {
+class GarminSync(
+    private val context: Context,
+    private val db: AppDatabase,
+    val client: GarminClient,
+    private val tracks: com.tupedalada.app.data.TrackRepository,
+) {
 
     sealed interface State {
         data object Idle : State
@@ -81,11 +86,17 @@ class GarminSync(private val context: Context, private val db: AppDatabase, val 
                     if (arr.length() < page) break
                     start += page
                 }
+                // Recorrido GPS y muestras: se descarga el FIT original de las actividades que aún no lo
+                // tienen (como mucho 15 por sincronización para no saturar a Garmin ni los datos móviles).
+                var tracksOk = 0
+                for (a in dao.garminWithoutTrack(15)) {
+                    if (tracks.downloadGarminTrack(client, a.id) is com.tupedalada.app.data.TrackRepository.Result.Attached) tracksOk++
+                }
                 val now = System.currentTimeMillis()
                 db.miscDao().upsertSetting(SettingEntity(K_LAST, now.toString()))
                 db.importDao().insertSync(SyncHistoryEntity(epochMs = now, source = "GARMIN_PERSONAL_API",
                     newActivities = newOnes, duplicates = dups, errors = 0,
-                    message = "Desde $from · $skipped de otras modalidades"))
+                    message = "Desde $from · $skipped de otras modalidades · $tracksOk recorridos GPS"))
                 State.Done(newOnes, dups, skipped, now)
             }
             _state.value = result
